@@ -17,7 +17,6 @@ export function MusicChallengeCard({ challenge }: MusicChallengeCardProps) {
     async function initializeRenderer() {
       try {
         const {
-          Accidental,
           BarlineType,
           Formatter,
           GhostNote,
@@ -58,9 +57,6 @@ export function MusicChallengeCard({ challenge }: MusicChallengeCardProps) {
             duration: 'q',
             autoStem: true,
           })
-          if (challenge.accidental !== 'natural') {
-            note.addModifier(new Accidental(challenge.accidental === 'sharp' ? '#' : 'b'), 0)
-          }
           const spacer = new GhostNote({ duration: 'q' })
           const voice = new Voice({ numBeats: 2, beatValue: 4 })
             .setMode(Voice.Mode.SOFT)

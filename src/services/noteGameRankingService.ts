@@ -5,7 +5,6 @@ export interface NoteGameRankingEntry {
   score: number
   playedAt: string
   clefChoice?: 'treble' | 'bass' | 'both'
-  contentMode?: 'natural' | 'natural-and-accidentals'
 }
 
 const STORAGE_KEY = 'jogo-notas-musicais-ranking-v1'

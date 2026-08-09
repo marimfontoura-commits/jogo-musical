@@ -1,9 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
-  CLEF_LABELS, CONTENT_MODE_LABELS, NATURAL_PITCHES, createNoteChallenge,
-  formatNoteLabel, isCorrectAnswer, noteLabel,
-  type ClefChoice, type ContentMode, type NaturalPitch, type NotationMode,
-  type NoteChallenge, type SelectedAccidental,
+  CLEF_LABELS, NATURAL_PITCHES, createNoteChallenge, isCorrectAnswer, noteLabel,
+  type ClefChoice, type NaturalPitch, type NotationMode, type NoteChallenge,
 } from '../../music/noteIdentificationGame'
 import {
   PLAYER_NAME_MAX_LENGTH, loadNoteGameRanking, saveNoteGameScore,
@@ -21,15 +19,9 @@ const CLEF_OPTION_DETAILS: Record<ClefChoice, { icon: string; description: strin
   both: { icon: '𝄞 𝄢', description: 'Alterne entre as duas claves' },
 }
 
-const CONTENT_OPTION_DESCRIPTIONS: Record<ContentMode, string> = {
-  natural: 'Pratique as sete notas sem alterações.',
-  'natural-and-accidentals': 'Inclui também desafios com ♯ e ♭.',
-}
-
 interface Session {
   id: string
   clefChoice: ClefChoice
-  contentMode: ContentMode
   challenge: NoteChallenge
   correct: number
   answered: number
@@ -48,10 +40,8 @@ function formatTime(seconds: number): string { return `${String(Math.floor(secon
 export function NoteIdentificationGame() {
   const [state, setState] = useState<GameState>({ phase: 'setup' })
   const [clefChoice, setClefChoice] = useState<ClefChoice>('both')
-  const [contentMode, setContentMode] = useState<ContentMode>('natural')
   const [notationMode, setNotationMode] = useState<NotationMode>('latin')
   const [selected, setSelected] = useState<NaturalPitch | null>(null)
-  const [selectedAccidental, setSelectedAccidental] = useState<SelectedAccidental>(null)
   const [remaining, setRemaining] = useState(GAME_DURATION_SECONDS)
   const [ranking, setRanking] = useState(loadNoteGameRanking)
   const [name, setName] = useState('')
@@ -61,7 +51,6 @@ export function NoteIdentificationGame() {
   const finish = useCallback(() => {
     window.clearTimeout(feedbackTimer.current)
     setSelected(null)
-    setSelectedAccidental(null)
     setRemaining(0)
     setState((current) => current.phase === 'playing' || current.phase === 'feedback'
       ? { phase: 'result', session: current.session } : current)
@@ -82,23 +71,22 @@ export function NoteIdentificationGame() {
   useEffect(() => () => window.clearTimeout(feedbackTimer.current), [])
 
   function startGame() {
-    const challenge = createNoteChallenge(clefChoice, contentMode)
-    setRemaining(GAME_DURATION_SECONDS); setSelected(null); setSelectedAccidental(null); setSaved(false); setName('')
-    setState({ phase: 'playing', session: { id: uniqueId(), clefChoice, contentMode, challenge, correct: 0, answered: 0, endAt: Date.now() + GAME_DURATION_SECONDS * 1000 } })
+    const challenge = createNoteChallenge(clefChoice)
+    setRemaining(GAME_DURATION_SECONDS); setSelected(null); setSaved(false); setName('')
+    setState({ phase: 'playing', session: { id: uniqueId(), clefChoice, challenge, correct: 0, answered: 0, endAt: Date.now() + GAME_DURATION_SECONDS * 1000 } })
   }
 
   const submit = useCallback(() => {
     if (state.phase !== 'playing' || !selected || Date.now() >= state.session.endAt) return
-    const wasCorrect = isCorrectAnswer(state.session.challenge, selected, selectedAccidental)
+    const wasCorrect = isCorrectAnswer(state.session.challenge, selected)
     const updated = { ...state.session, correct: state.session.correct + (wasCorrect ? 1 : 0), answered: state.session.answered + 1 }
     setSelected(null)
-    setSelectedAccidental(null)
     setState({ phase: 'feedback', session: updated, correctAnswer: wasCorrect })
     feedbackTimer.current = window.setTimeout(() => {
       if (Date.now() >= updated.endAt) { setState({ phase: 'result', session: updated }); setRemaining(0); return }
-      setState({ phase: 'playing', session: { ...updated, challenge: createNoteChallenge(updated.clefChoice, updated.contentMode, updated.challenge.id) } })
+      setState({ phase: 'playing', session: { ...updated, challenge: createNoteChallenge(updated.clefChoice, updated.challenge.id) } })
     }, FEEDBACK_DURATION_MS)
-  }, [selected, selectedAccidental, state])
+  }, [selected, state])
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -116,9 +104,6 @@ export function NoteIdentificationGame() {
       <fieldset><legend>Quais claves você quer praticar?</legend><div className="note-game-choice-grid">
         {(Object.keys(CLEF_LABELS) as ClefChoice[]).map((choice) => <label key={choice} className={clefChoice === choice ? 'selected' : ''}><input type="radio" name="clef" value={choice} checked={clefChoice === choice} onChange={() => setClefChoice(choice)} /><span className="choice-icon" aria-hidden="true">{CLEF_OPTION_DETAILS[choice].icon}</span><strong>{CLEF_LABELS[choice]}</strong><small>{CLEF_OPTION_DETAILS[choice].description}</small><i aria-hidden="true">{clefChoice === choice ? '✓' : ''}</i></label>)}
       </div></fieldset>
-      <fieldset><legend>Quais notas você quer praticar?</legend><div className="note-game-choice-grid content-mode-grid">
-        {(Object.keys(CONTENT_MODE_LABELS) as ContentMode[]).map((mode) => <label key={mode} className={contentMode === mode ? 'selected' : ''}><input type="radio" name="content-mode" value={mode} checked={contentMode === mode} onChange={() => setContentMode(mode)} /><strong>{CONTENT_MODE_LABELS[mode]}</strong><small>{CONTENT_OPTION_DESCRIPTIONS[mode]}</small><i aria-hidden="true">{contentMode === mode ? '✓' : ''}</i></label>)}
-      </div></fieldset>
       </div><button className="note-game-primary note-game-start" type="button" onClick={startGame}>Começar treino <span aria-hidden="true">→</span></button>
     </section></main>
   )
@@ -130,10 +115,10 @@ export function NoteIdentificationGame() {
   if (state.phase === 'result' || state.phase === 'ranking') return (
     <main className="note-game-stage"><section className="note-game-result" aria-labelledby="result-title">
       <header className="result-heading"><p className="note-game-kicker">Treino concluído</p><h1 id="result-title"><strong>{session.correct}</strong> {session.correct === 1 ? 'acerto' : 'acertos'}</h1><p>Bom trabalho! Veja como foi esta rodada.</p></header>
-      <dl className="note-game-summary"><div><dt>Respondidas</dt><dd>{session.answered}</dd></div><div><dt>Erros</dt><dd>{errors}</dd></div><div><dt>Precisão</dt><dd>{accuracy}%</dd></div><div><dt>Clave</dt><dd>{CLEF_LABELS[session.clefChoice]}</dd></div><div className="summary-wide"><dt>Conteúdo</dt><dd>{CONTENT_MODE_LABELS[session.contentMode]}</dd></div></dl>
+      <dl className="note-game-summary"><div><dt>Respondidas</dt><dd>{session.answered}</dd></div><div><dt>Erros</dt><dd>{errors}</dd></div><div><dt>Precisão</dt><dd>{accuracy}%</dd></div><div><dt>Clave</dt><dd>{CLEF_LABELS[session.clefChoice]}</dd></div></dl>
       {state.phase === 'result' ? <div className="note-game-result-actions"><button className="note-game-primary" onClick={startGame}>Jogar novamente</button><button className="note-game-secondary" onClick={() => setState({ phase: 'ranking', session })}>Registrar no ranking</button></div> : <RankingPanel ranking={ranking} name={name} saved={saved} onName={setName} onSave={() => {
         const cleanName = name.trim(); if (!cleanName || saved) return
-        const entry: NoteGameRankingEntry = { id: uniqueId(), gameId: session.id, name: cleanName.slice(0, PLAYER_NAME_MAX_LENGTH), score: session.correct, playedAt: new Date().toISOString(), clefChoice: session.clefChoice, contentMode: session.contentMode }
+        const entry: NoteGameRankingEntry = { id: uniqueId(), gameId: session.id, name: cleanName.slice(0, PLAYER_NAME_MAX_LENGTH), score: session.correct, playedAt: new Date().toISOString(), clefChoice: session.clefChoice }
         setRanking(saveNoteGameScore(entry)); setSaved(true)
       }} onReplay={startGame} />}
     </section></main>
@@ -142,14 +127,12 @@ export function NoteIdentificationGame() {
   const feedback = state.phase === 'feedback'
   return <main className="note-game-stage"><section className="note-game-play" aria-label="Partida em andamento">
     <header className="note-game-status" aria-label="Status da partida"><div className="time-chip"><span>Tempo</span><strong className={remaining <= 10 ? 'urgent' : ''}>{formatTime(remaining)}</strong></div><div><span>Acertos</span><strong>{session.correct}</strong></div><div><span>Respondidas</span><strong>{session.answered}</strong></div></header>
-    <div className="note-game-board"><div className="note-game-main"><MusicChallengeCard challenge={session.challenge} /><div className={`note-game-feedback ${feedback ? (state.correctAnswer ? 'correct' : 'incorrect') : ''}`} role="status" aria-live="polite">{feedback ? (state.correctAnswer ? '✓ Acertou!' : `✕ A resposta correta era ${formatNoteLabel(session.challenge.pitchClass, session.challenge.accidental, notationMode)}.`) : 'Qual é a nota?'}</div></div>
+    <div className="note-game-board"><div className="note-game-main"><MusicChallengeCard challenge={session.challenge} /><div className={`note-game-feedback ${feedback ? (state.correctAnswer ? 'correct' : 'incorrect') : ''}`} role="status" aria-live="polite">{feedback ? (state.correctAnswer ? '✓ Acertou!' : `✕ A resposta correta era ${noteLabel(session.challenge.pitchClass, notationMode)}.`) : 'Qual é a nota?'}</div></div>
       <aside className="note-game-answer" aria-label="Painel de resposta"><div className="answer-section"><span className="answer-label">Como responder</span><div className="notation-toggle" aria-label="Forma dos nomes"><button className={notationMode === 'latin' ? 'active' : ''} aria-pressed={notationMode === 'latin'} onClick={() => setNotationMode('latin')}>Nomes</button><button className={notationMode === 'letter' ? 'active' : ''} aria-pressed={notationMode === 'letter'} onClick={() => setNotationMode('letter')}>Cifras</button></div></div>
         <div className="answer-section"><span className="answer-label">Nota</span>
         <div className="note-options">{NATURAL_PITCHES.map((pitch) => <button key={pitch} type="button" disabled={feedback} className={selected === pitch ? 'selected' : ''} aria-pressed={selected === pitch} onClick={() => setSelected(pitch)}>{noteLabel(pitch, notationMode)}</button>)}</div>
-        </div>{session.contentMode === 'natural-and-accidentals' && <div className="answer-section"><span className="answer-label">Alteração <small>opcional</small></span><div className="accidental-options" aria-label="Alteração musical">
-          {(['sharp', 'flat'] as const).map((accidental) => { const active = selectedAccidental === accidental; const symbol = accidental === 'sharp' ? '♯' : '♭'; const label = accidental === 'sharp' ? 'Sustenido' : 'Bemol'; return <button key={accidental} type="button" disabled={feedback} className={active ? 'selected' : ''} aria-pressed={active} aria-label={`${label}${active ? ', selecionado' : ''}`} onClick={() => setSelectedAccidental(active ? null : accidental)}><strong>{symbol}</strong><span>{label}</span><i aria-hidden="true">{active ? '✓' : ''}</i></button> })}
-        </div></div>}
-        <div className="answer-preview"><span>Sua resposta:</span><strong>{selected ? formatNoteLabel(selected, selectedAccidental, notationMode) : '—'}</strong></div><button className="note-game-primary submit-answer" type="button" disabled={!selected || feedback} onClick={submit}>Enviar resposta <span>· Enter</span></button>
+        </div>
+        <div className="answer-preview"><span>Sua resposta:</span><strong>{selected ? noteLabel(selected, notationMode) : '—'}</strong></div><button className="note-game-primary submit-answer" type="button" disabled={!selected || feedback} onClick={submit}>Enviar resposta <span>· Enter</span></button>
       </aside></div>
   </section></main>
 }
